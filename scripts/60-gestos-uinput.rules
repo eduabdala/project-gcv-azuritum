@@ -1,0 +1,9 @@
+# Permite acesso a /dev/uinput para membros do grupo "input" sem root.
+# Instalar:
+#   sudo cp scripts/60-gestos-uinput.rules /etc/udev/rules.d/
+#   sudo usermod -aG input "$USER"
+#   sudo modprobe uinput
+#   echo uinput | sudo tee /etc/modules-load.d/uinput.conf
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+# Depois faca logout/login para o grupo valer.
+KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gestos"
+version = "0.1.0"
+description = "Controle do mouse por gestos de mao com visao computacional (Linux e Windows)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["computer-vision", "mediapipe", "gestures", "hand-tracking", "accessibility"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: X11 Applications",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Video :: Capture",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+dependencies = [
+    # mediapipe ja traz opencv-contrib-python e numpy; nao pinar cv2 separado
+    # para evitar duas distribuicoes fornecendo o modulo "cv2".
+    "mediapipe==1.0.1",
+]
+
+[project.optional-dependencies]
+# evdev 2.0.0 saiu em 2026-08-23; ficando no ultimo 1.x estavel por ora.
+linux = ["evdev==1.9.3"]
+
+[project.scripts]
+gestos = "gestos.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gestos"]

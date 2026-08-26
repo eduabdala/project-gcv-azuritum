@@ -1,0 +1,29 @@
+# ambiente virtual
+.venv/
+venv/
+
+# bytecode e build
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# modelo baixado sob demanda via `gestos fetch-model` (~7 MB)
+models/*
+!models/.gitkeep
+
+# configuracoes locais do editor
+.vscode/
+.idea/
+
+# artefatos de debug
+frame_debug.png
+
+# empacotamento e build
+release/
+CMakeCache.txt
+CMakeFiles/
+*.vcxproj*
+*.sln
+frame_debug.png

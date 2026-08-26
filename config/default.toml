@@ -1,0 +1,47 @@
+[camera]
+device = 0
+width = 640
+height = 480
+flip = true
+
+[tracker]
+model_path = "models/hand_landmarker.task"
+max_hands = 1
+min_detection_confidence = 0.5
+min_tracking_confidence = 0.5
+
+[pointer]
+# ganho aplicado ao deslocamento normalizado da mao -> pixels.
+# Escale junto com a largura do desktop: ~1800 para 1920px, ~3000 para 3840px.
+gain = 3000.0
+# One Euro Filter: menor freq_min = mais suave, mais lag
+freq_min = 1.2
+beta = 0.03
+# zona morta em unidades normalizadas
+deadzone = 0.002
+# deslocamento vertical por "clique" de scroll, em unidades normalizadas
+scroll_step = 0.02
+
+[gestures]
+# distancia normalizada (relativa ao tamanho da mao) para considerar pinca fechada.
+# Medido nesta camera: mao relaxada fica em ~0.5-1.0, pinca real cai abaixo de 0.2.
+# Se a pinca disparar sozinha, baixe pinch_on; se custar a pegar, suba.
+pinch_on = 0.18
+pinch_off = 0.30
+# frames consecutivos para confirmar um gesto
+debounce_frames = 3
+
+[bindings]
+# gesto -> acao. Acoes: move, left_click, right_click, middle_click,
+# left_drag, scroll, idle.
+point = "move"
+fist = "left_click"
+pinch_index = "left_drag"
+pinch_middle = "right_click"
+two_fingers = "scroll"
+open_palm = "idle"
+
+[backend]
+# auto resolve pela plataforma: uinput no Linux (X11 + Wayland), SendInput no
+# Windows. Force com "uinput", "windows" ou "noop" (dry-run).
+kind = "auto"

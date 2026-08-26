@@ -1,0 +1,176 @@
+name: build
+
+on:
+  push:
+    branches: [master, main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Verificacao rapida: falha aqui evita gastar ~10 min de build em cada SO.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          # libGL e libglib: o opencv linka contra elas mesmo em modo headless
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libglib2.0-0
+          pip install -e ".[linux]"
+
+      - name: Sintaxe e imports
+        run: |
+          python -m compileall -q src/gestos
+          python -c "import gestos.cli, gestos.engine, gestos.actions, gestos.gestures, gestos.tracker, gestos.camera, gestos.filters, gestos.paths; print('imports ok')"
+
+      - name: CLI responde
+        run: |
+          python -m gestos --help
+          python -m gestos run --help
+
+      - name: Resolucao de caminhos
+        run: python -c "from gestos.paths import default_config; assert default_config().exists(); print('config ok')"
+
+      - name: Logica de gestos e acoes
+        run: python tests/test_gestures.py
+
+  bundle:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            nome: linux-x86_64
+            extra: ".[linux]"
+          - os: windows-latest
+            nome: windows-x86_64
+            extra: "."
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # ubuntu-22.04 (glibc 2.35) em vez de 24.04: o binario resultante roda em
+      # distros mais antigas. O contrario nao vale.
+      - name: Dependencias de sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libglib2.0-0
+
+      - name: Instalar projeto
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "${{ matrix.extra }}"
+          # versao fixa: PyInstaller muda comportamento de coleta entre minors
+          pip install pyinstaller==6.22.2
+
+      - name: Gerar executavel
+        run: python -m PyInstaller --noconfirm --clean packaging/gestos.spec
+
+      # O executavel precisa funcionar fora do diretorio do projeto: os
+      # caminhos de config e modelo sao resolvidos via sys._MEIPASS.
+      - name: Testar o binario isolado (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/isolado"
+          cp dist/gestos "$RUNNER_TEMP/isolado/"
+          cd "$RUNNER_TEMP/isolado"
+          ./gestos --help
+          ./gestos run --help
+
+      - name: Testar o binario isolado (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\isolado" | Out-Null
+          Copy-Item dist\gestos.exe "$env:RUNNER_TEMP\isolado\"
+          Set-Location "$env:RUNNER_TEMP\isolado"
+          .\gestos.exe --help
+          .\gestos.exe run --help
+
+      - name: Renomear com a plataforma
+        shell: bash
+        run: |
+          mkdir -p release
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp dist/gestos.exe "release/gestos-${{ matrix.nome }}.exe"
+          else
+            cp dist/gestos "release/gestos-${{ matrix.nome }}"
+          fi
+          ls -lh release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestos-${{ matrix.nome }}
+          path: release/*
+          retention-days: 30
+
+  wheel:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Construir wheel e sdist
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestos-python-package
+          path: dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [bundle, wheel]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artefatos
+
+      - name: Listar o que sera publicado
+        run: find artefatos -type f | sort
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artefatos/**/*
+          generate_release_notes: true
+          body: |
+            Baixe o executável da sua plataforma. Não precisa de Python instalado.
+
+            No primeiro uso, rode `gestos fetch-model` para baixar o modelo
+            (~7,5 MB) — ele é salvo no diretório de dados do usuário, não junto
+            do binário.
+
+            No Linux, a injeção de input exige acesso a `/dev/uinput`. Veja a
+            seção de instalação no README.
